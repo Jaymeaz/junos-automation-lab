@@ -10,7 +10,8 @@
         backup: true
         backup_options:
           dir_path: "{{ playbook_dir }}/backups"
-          filename: "{{ inventory_hostname }}.conf"
+          filename: "{{ inventory_hostname }}-pre-run-{{ now(fmt='%Y%m%d-%H%M%S') }}.conf"
+      changed_when: false
 
     - name: Load the config and start the 5-minute rollback timer
       junipernetworks.junos.junos_config:
