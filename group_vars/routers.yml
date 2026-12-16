@@ -1,0 +1,7 @@
+# How Ansible connects to every router
+ansible_connection: ansible.netcommon.netconf
+ansible_network_os: junipernetworks.junos.junos
+
+# Containerlab's default cRPD login. Use Ansible Vault for anything real.
+ansible_user: root
+ansible_password: clab123

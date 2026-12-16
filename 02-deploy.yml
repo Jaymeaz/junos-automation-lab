@@ -1,0 +1,41 @@
+---
+# Preview first with: ansible-playbook 02-deploy.yml --check --diff
+- name: Deploy with commit confirmed
+  hosts: routers
+  gather_facts: false
+  any_errors_fatal: true   # if one router fails its check, none are confirmed
+  tasks:
+    - name: Back up the running config
+      junipernetworks.junos.junos_config:
+        backup: true
+        backup_options:
+          dir_path: "{{ playbook_dir }}/backups"
+          filename: "{{ inventory_hostname }}.conf"
+
+    - name: Load the config and start the 5-minute rollback timer
+      junipernetworks.junos.junos_config:
+        src: "{{ playbook_dir }}/build/{{ inventory_hostname }}.conf"
+        src_format: text
+        update: replace
+        confirm: 5
+        comment: Deployed by Ansible
+      register: deploy
+
+    - name: Check that every BGP peer is established
+      junipernetworks.junos.junos_command:
+        commands: show bgp neighbor
+      register: bgp
+      until: >-
+        (bgp.stdout | default(['']) | first
+        | regex_findall('State: Established') | length) == (bgp_peers | length)
+      retries: 12
+      delay: 10
+      when: not ansible_check_mode
+
+    # Reached only if the check passed. Otherwise the router rolls itself back.
+    - name: Confirm the commit
+      junipernetworks.junos.junos_config:
+        confirm_commit: true
+      when:
+        - not ansible_check_mode
+        - deploy is changed

@@ -1,0 +1,12 @@
+routers:
+  children:
+    core:
+      hosts:
+        core1:
+          ansible_host: 172.20.30.11
+    edge:
+      hosts:
+        edge1:
+          ansible_host: 172.20.30.21
+        edge2:
+          ansible_host: 172.20.30.22

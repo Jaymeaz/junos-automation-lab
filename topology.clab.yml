@@ -1,0 +1,35 @@
+# Two edge routers connected to one core router, all Juniper cRPD.
+# cRPD takes its interface addresses from Linux, so "exec" sets them here.
+name: junos
+
+mgmt:
+  network: junos-mgmt
+  ipv4-subnet: 172.20.30.0/24
+
+topology:
+  kinds:
+    juniper_crpd:
+      image: crpd:lab   # the tag you give the image in README step 4
+  nodes:
+    core1:
+      kind: juniper_crpd
+      mgmt-ipv4: 172.20.30.11
+      exec:
+        - ip addr add 10.255.0.1/32 dev lo
+        - ip addr add 10.0.0.0/31 dev eth1
+        - ip addr add 10.0.0.2/31 dev eth2
+    edge1:
+      kind: juniper_crpd
+      mgmt-ipv4: 172.20.30.21
+      exec:
+        - ip addr add 10.255.0.21/32 dev lo
+        - ip addr add 10.0.0.1/31 dev eth1
+    edge2:
+      kind: juniper_crpd
+      mgmt-ipv4: 172.20.30.22
+      exec:
+        - ip addr add 10.255.0.22/32 dev lo
+        - ip addr add 10.0.0.3/31 dev eth1
+  links:
+    - endpoints: ["core1:eth1", "edge1:eth1"]
+    - endpoints: ["core1:eth2", "edge2:eth1"]

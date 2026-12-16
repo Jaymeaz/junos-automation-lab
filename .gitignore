@@ -1,0 +1,4 @@
+# Backups contain password hashes, and the vendor image must not be shared
+backups/
+clab-junos/
+*.tgz

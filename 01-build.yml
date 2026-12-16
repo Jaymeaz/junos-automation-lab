@@ -1,0 +1,20 @@
+---
+# Generates one config file per router in build/. Does not contact the routers.
+- name: Build configs from data
+  hosts: routers
+  gather_facts: false
+  tasks:
+    - name: Create the build folder
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/build"
+        state: directory
+        mode: "0755"
+      delegate_to: localhost
+      run_once: true
+
+    - name: Render the config
+      ansible.builtin.template:
+        src: router.conf.j2
+        dest: "{{ playbook_dir }}/build/{{ inventory_hostname }}.conf"
+        mode: "0644"
+      delegate_to: localhost

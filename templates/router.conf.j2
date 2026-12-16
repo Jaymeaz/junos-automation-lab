@@ -1,0 +1,32 @@
+{# "replace:" swaps the whole section, so a peer removed from the data is removed from the router #}
+policy-options {
+    replace:
+    policy-statement ADVERTISE-LOOPBACK {
+        term loopback {
+            from {
+                protocol direct;
+                route-filter {{ loopback }}/32 exact;
+            }
+            then accept;
+        }
+    }
+}
+routing-options {
+    router-id {{ loopback }};
+    autonomous-system {{ asn }};
+}
+protocols {
+    bgp {
+        replace:
+        group FABRIC {
+            type external;
+            export ADVERTISE-LOOPBACK;
+{% for peer in bgp_peers %}
+            neighbor {{ peer.ip }} {
+                description "{{ peer.name }}";
+                peer-as {{ peer.asn }};
+            }
+{% endfor %}
+        }
+    }
+}
