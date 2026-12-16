@@ -1,0 +1,6 @@
+loopback: 10.255.0.23
+asn: 65003
+bgp_peers:
+  - name: core1
+    ip: 10.0.0.4
+    asn: 65000

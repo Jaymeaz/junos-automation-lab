@@ -7,3 +7,6 @@ bgp_peers:
   - name: edge2
     ip: 10.0.0.3
     asn: 65002
+  - name: edge3
+    ip: 10.0.0.5
+    asn: 65003

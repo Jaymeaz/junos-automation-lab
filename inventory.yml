@@ -10,3 +10,5 @@ routers:
           ansible_host: 172.20.30.21
         edge2:
           ansible_host: 172.20.30.22
+        edge3:
+          ansible_host: 172.20.30.23
