@@ -1,80 +1,88 @@
 # Junos automation lab
 
-One core router and two edge routers running Juniper cRPD, with BGP between them. Configs are generated from data, kept in Git and deployed by Ansible using commit confirmed.
+Generates Junos configs from data, keeps them in Git and deploys them with Ansible. If a change breaks BGP, the routers roll themselves back.
 
-| Spreadsheet process | This lab |
+## Why I built it
+
+I'm a senior network engineer. I've worked with a process where Junos configs were generated from a spreadsheet and tracked in Git, but deployed by hand. It gave us consistent configs, but the checks and rollback depended on the person making the change, and the tool was hard for others to learn.
+
+This lab rebuilds that process with widely used tools and automates the missing step.
+
+| Before | In this lab |
 |---|---|
-| Excel sheet | `host_vars/*.yml` |
-| Config generator | `templates/router.conf.j2` and `01-build.yml` |
-| Generated configs in Git | `build/*.conf` |
-| Deployed by hand | `02-deploy.yml` |
+| Spreadsheet | YAML files in `host_vars/` |
+| Custom config generator | Jinja2 template |
+| Generated configs in Git | `build/` |
+| Deployed by hand | Ansible with commit confirmed |
 
-## Set up
+## The network
 
-Written for a MacBook with an Apple chip.
+Four Juniper cRPD routers running in Containerlab, with eBGP between the core and each edge.
 
-1. Create a free Juniper account and download cRPD, choosing **Docker Tarball - ARM64**. Juniper may take time to approve access, so do this first. Check whether your version needs a trial licence for BGP.
-
-2. On the Mac, install [OrbStack](https://orbstack.dev), then create and enter a Linux VM:
-
-   ```
-   orb create ubuntu netlab
-   orb -m netlab
-   ```
-
-   Run everything below inside that VM.
-
-3. Install Docker, containerlab and Ansible. The first command runs containerlab's own install script, so read it first if you prefer:
-
-   ```
-   curl -sL https://containerlab.dev/setup | sudo -E bash -s "all"
-   sudo apt install -y pipx git
-   pipx install --include-deps "ansible==13.*"
-   pipx inject ansible ncclient jxmlease xmltodict paramiko
-   pipx ensurepath
-   ```
-
-   Close the VM shell and open it again.
-
-4. Your Mac's files are visible in the VM under `/Users`. Load the image and give it a short name:
-
-   ```
-   sudo docker load -i /Users/<you>/Downloads/<crpd-file>.tgz
-   sudo docker tag <name:tag printed by the last command> crpd:lab
-   sudo docker image inspect crpd:lab -f '{{.Architecture}}'
-   ```
-
-   The last command should print `arm64`.
-
-5. Copy this folder into the VM and start the lab:
-
-   ```
-   cp -r /Users/<you>/Downloads/junos-lab ~/
-   cd ~/junos-lab
-   sudo containerlab deploy -t topology.clab.yml
-   ```
-
-6. Log in to a router with `ssh root@172.20.30.11` (password `clab123`), then type `cli`.
-
-If you have a licence file, add `license: <path>` under `juniper_crpd` in `topology.clab.yml` before you deploy.
-
-## Exercises
-
-1. **Build:** run `ansible-playbook 01-build.yml` and read the files in `build/`.
-2. **Track it:** run `git init`, then `git add .` and `git commit -m "First build"`.
-3. **Preview:** run `ansible-playbook 02-deploy.yml --check --diff`.
-4. **Deploy:** run `ansible-playbook 02-deploy.yml`, then look at `show bgp summary` on core1.
-5. **Prove idempotence:** deploy again. It should report `changed=0`.
-6. **Test the rollback:** change edge1's peer `asn` to a wrong number, then build and deploy. The BGP check should fail after about two minutes. The commit is never confirmed, so the routers that changed roll back when the 5-minute timer ends. Check with `show system commit` and `show bgp summary`, then undo your edit and build again.
-
-## What cRPD can't do
-
-cRPD is the Junos routing engine and CLI without the hardware side. Use it for BGP, policy and the automation workflow. VLANs, switching, firewall filters and `ge-` interfaces need real devices or an Intel/AMD machine running vJunos.
-
-## Shut down
-
-```
-sudo containerlab destroy -t topology.clab.yml --cleanup
+```mermaid
+graph TD
+    core1["core1<br/>AS 65000"]
+    edge1["edge1<br/>AS 65001"]
+    edge2["edge2<br/>AS 65002"]
+    edge3["edge3<br/>AS 65003"]
+    core1 --- edge1
+    core1 --- edge2
+    core1 --- edge3
 ```
 
-This deletes the routers and anything configured on them.
+## How a change works
+
+1. Edit the data and run `01-build.yml` to generate the configs.
+2. Review the change with `git diff`, then preview it against the routers with `--check --diff`.
+3. Run `02-deploy.yml`, which:
+   - saves a timestamped backup of each router
+   - commits with a 5-minute rollback timer
+   - checks that every BGP peer in the data is established
+   - confirms the commit only if every router passes
+
+The timer runs on the router, not in Ansible, so it still works if a change cuts off management access.
+
+## Testing the rollback
+
+I gave edge1 the wrong AS number for core1 and deployed it.
+
+| Time (UTC) | What happened |
+|---|---|
+| 19:36:42 | edge1 committed the bad config with a 5-minute timer |
+| About 2 minutes later | The BGP check failed on edge1 **and** core1, so nothing was confirmed |
+| 19:41:43 | edge1 restored its previous config by itself, and BGP came back |
+
+What I learned:
+
+- **Check the neighbours too.** core1's config hadn't changed, but it lost the session as well.
+- **Keep every backup.** Backups originally used one fixed file name, so a recovery run overwrote the good copy with the bad config. Each run now saves its own.
+
+## Adding a site
+
+edge3 was added using only data: one new `host_vars` file, an inventory entry, a neighbour on core1 and its place in the lab topology. The template and playbooks didn't change.
+
+## Run it
+
+You need a Linux machine or VM with Docker, Containerlab and Ansible, plus a cRPD image from Juniper, which isn't included here. I run it on an Apple silicon MacBook using an OrbStack Linux VM and the ARM64 image.
+
+```
+pipx install --include-deps "ansible==13.*"
+pipx inject ansible ncclient jxmlease xmltodict paramiko
+
+sudo docker load -i <crpd-image>.tgz
+sudo docker tag <loaded-image-name> crpd:lab
+
+sudo containerlab deploy -t topology.clab.yml
+ansible-playbook 01-build.yml
+ansible-playbook 02-deploy.yml --check --diff
+ansible-playbook 02-deploy.yml
+```
+
+Give the routers about 30 seconds to start before deploying. Tested with cRPD 26.2R1.7, Containerlab 0.83.0 and Ansible 13.8.0.
+
+## Limits and next steps
+
+- The password in `group_vars` is Containerlab's public default for throwaway routers. Real credentials belong in Ansible Vault or a secrets manager.
+- The post-check only looks at BGP session state. Next: compare route counts before and after.
+- Next: run linting and a config build automatically on every pull request.
+- Next: connect a Kubernetes cluster and advertise a service into the fabric with BGP.
