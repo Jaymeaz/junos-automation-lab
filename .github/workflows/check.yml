@@ -1,0 +1,46 @@
+name: Check network configs
+
+# Run on every pull request, and on every push to master
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+# This job only needs to read the repo
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install Ansible and yamllint
+        run: pip install "ansible==13.*" yamllint
+
+      - name: Check YAML formatting
+        run: yamllint -d relaxed .
+
+      - name: Check playbook syntax
+        run: ansible-playbook --syntax-check 01-build.yml 02-deploy.yml
+
+      - name: Rebuild the configs from data
+        run: ansible-playbook 01-build.yml
+
+      - name: Check the committed configs match the data
+        run: |
+          if [ -n "$(git status --porcelain build)" ]; then
+            echo "build/ does not match the data. Run 01-build.yml and commit the result."
+            git status --short build
+            git --no-pager diff build
+            exit 1
+          fi
+          echo "Generated configs match the data."
