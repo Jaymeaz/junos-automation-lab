@@ -27,8 +27,8 @@
         commands: show bgp neighbor
       register: bgp
       until: >-
-        (bgp.stdout | default(['']) | first
-        | regex_findall('State: Established') | length) == (bgp_peers | length)
+        (bgp.stdout[0] | regex_findall('(?<!Last )State: Established') | length)
+        == (bgp_peers | length)
       retries: 12
       delay: 10
       when: not ansible_check_mode
