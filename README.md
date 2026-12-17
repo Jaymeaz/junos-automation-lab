@@ -1,4 +1,6 @@
 # Junos automation lab
+![Config checks](https://github.com/Jaymeaz/junos-automation-lab/actions/workflows/check.yml/badge.svg)
+
 
 Generates Junos configs from data, keeps them in Git and deploys them with Ansible. If a change breaks BGP, the routers roll themselves back.
 
@@ -84,5 +86,5 @@ Give the routers about 30 seconds to start before deploying. Tested with cRPD 26
 
 - The password in `group_vars` is Containerlab's public default for throwaway routers. Real credentials belong in Ansible Vault or a secrets manager.
 - The post-check only looks at BGP session state. Next: compare route counts before and after.
-- Next: run linting and a config build automatically on every pull request.
+- Every pull request is linted and rebuilt automatically, and cannot merge unless the configs match the data.
 - Next: connect a Kubernetes cluster and advertise a service into the fabric with BGP.
